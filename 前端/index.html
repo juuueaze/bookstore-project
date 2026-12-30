@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>图书商城</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 10px 20px; border-radius: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .search-bar input { padding: 5px; width: 160px; margin-right: 5px; }
+        .search-bar button { padding: 5px 10px; cursor: pointer; margin-right: 5px; }
+        .categories { margin: 15px 0; }
+        .categories button { margin-right: 10px; padding: 5px 10px; cursor: pointer; }
+        .book-list { display: flex; flex-wrap: wrap; gap: 20px; }
+        .book-card { background: #fff; width: 200px; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: pointer; }
+        .book-card h4 { margin: 0 0 10px; height: 40px; overflow: hidden; }
+        .book-card .price { color: #e4393c; font-size: 18px; font-weight: bold; }
+        .book-card .author { color: #666; font-size: 12px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: #fff; padding: 20px; border-radius: 8px; width: 360px; }
+        .modal-content input { width: 100%; padding: 8px; margin: 6px 0; box-sizing: border-box; }
+        .admin-panel { display: none; margin-top: 20px; background: #fff; padding: 20px; border-radius: 8px; }
+        .admin-panel input { margin-right: 5px; padding: 5px; }
+        .user-bar { display: flex; align-items: center; gap: 6px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>📚 在线书城</h2>
+    <div class="search-bar user-bar">
+        <input type="text" id="searchInput" placeholder="搜索书名...">
+        <button onclick="searchBooks()">搜索</button>
+
+        <!-- 未登录时显示 -->
+        <button id="loginBtn" onclick="showLogin()">登录</button>
+        <button id="registerBtn" onclick="showRegister()">注册</button>
+
+        <!-- 登录后显示 -->
+        <button onclick="showAdmin()" id="adminBtn" style="display:none; background:orange;">管理后台</button>
+        <button onclick="showProfile()" id="ordersBtn" style="display:none;">个人主页</button>
+        <button onclick="logout()" id="logoutBtn" style="display:none;">退出</button>
+
+        <span id="userInfo" style="margin-left: 5px;">未登录</span>
+    </div>
+</div>
+
+<div class="categories">
+    <button onclick="filterCategory('')">全部</button>
+    <button onclick="filterCategory('文学')">文学</button>
+    <button onclick="filterCategory('科技')">科技</button>
+    <button onclick="filterCategory('教育')">教育</button>
+    <span style="margin-left: 20px;">
+        排序: <button onclick="sortBooks('time')">最新上架</button>
+        <button onclick="sortBooks('like')">最多收藏</button>
+    </span>
+</div>
+
+<div class="book-list" id="bookList"></div>
+
+<!-- 图书详情弹窗 -->
+<div class="modal" id="detailModal">
+    <div class="modal-content">
+        <h3 id="detailTitle"></h3>
+        <p id="detailAuthor"></p >
+        <p id="detailDesc"></p >
+        <p style="color:red; font-size:20px;" id="detailPrice"></p >
+        <button onclick="likeBook()">❤️ 收藏 (👍 <span id="likeCount"></span>)</button>
+        <button onclick="buyBook()">🛒 购买</button>
+        <button onclick="closeModal('detailModal')">关闭</button>
+    </div>
+</div>
+
+<!-- 登录弹窗 -->
+<div class="modal" id="loginModal">
+    <div class="modal-content">
+        <h3>用户登录</h3>
+        <input type="text" id="loginUsername" placeholder="用户名">
+        <input type="password" id="loginPassword" placeholder="密码">
+        <button onclick="login()">登录</button>
+        <button onclick="closeModal('loginModal')">取消</button>
+    </div>
+</div>
+
+<!-- 注册弹窗 -->
+<div class="modal" id="registerModal">
+    <div class="modal-content">
+        <h3>用户注册</h3>
+        <input type="text" id="regUsername" placeholder="用户名">
+        <input type="password" id="regPassword" placeholder="密码">
+
+        <!-- 新增角色选择 -->
+        <select id="regRole" style="width:100%; padding:8px; margin:6px 0;">
+            <option value="USER">普通用户</option>
+            <option value="ADMIN">管理员/商家</option>
+        </select>
+
+        <button onclick="register()">注册</button>
+        <button onclick="closeModal('registerModal')">取消</button>
+    </div>
+</div>
+
+<!-- 管理员后台 -->
+<div class="admin-panel" id="adminPanel">
+    <h3>管理员后台</h3>
+
+    <!-- 1. 新增图书 -->
+    <h4>新增图书</h4>
+    <input type="text" id="newTitle" placeholder="书名">
+    <input type="text" id="newAuthor" placeholder="作者">
+    <input type="number" id="newPrice" placeholder="价格">
+    <input type="text" id="newCategory" placeholder="分类">
+    <input type="number" id="newStock" placeholder="库存">
+    <button onclick="addBook()">入库</button>
+
+    <hr>
+
+    <!-- 2. 图书管理 -->
+    <h4>图书管理（修改 / 下架 / 删除）</h4>
+    <div id="adminBookList">加载中...</div>
+
+    <hr>
+
+    <!-- 3. 订单管理 -->
+    <h4>订单管理</h4>
+    <button onclick="loadAdminOrders()">刷新订单列表</button>
+    <div id="adminOrderList" style="margin-top:10px;">点击刷新查看订单</div>
+</div>
+
+<!-- 我的订单弹窗 -->
+<div class="modal" id="ordersModal">
+    <div class="modal-content" style="width:520px;">
+        <h3>我的订单</h3>
+        <div id="orderList" style="max-height:300px; overflow-y:auto; margin:10px 0;">
+            暂无订单
+        </div>
+        <button onclick="closeModal('ordersModal')">关闭</button>
+    </div>
+</div>
+
+<!-- 个人主页弹窗 -->
+<div class="modal" id="profileModal">
+    <div class="modal-content" style="width:560px; max-height:80vh; overflow-y:auto;">
+        <h3>个人主页</h3>
+
+        <div id="profileInfo" style="display:flex; align-items:center; gap:12px; margin:12px 0;">
+            <!-- 个人信息由JS填充 -->
+        </div>
+
+        <h4>我的订单</h4>
+        <div id="profileOrders" style="margin-bottom:16px;">加载中...</div>
+
+        <h4>我的收藏</h4>
+        <div id="profileFavorites">加载中...</div>
+
+        <button onclick="closeModal('profileModal')">关闭</button>
+    </div>
+</div>
+
+<script>
+    const BOOK_API = 'http://localhost:8080/api/books';
+    const USER_API = 'http://localhost:8080/api/users';
+
+    let currentBookId = null;
+    // 从本地缓存恢复登录状态，刷新页面不用重新登录
+    let currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+
+    function updateUserUI() {
+    const userInfo = document.getElementById('userInfo');
+    const loginBtn = document.getElementById('loginBtn');
+    const registerBtn = document.getElementById('registerBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const adminBtn = document.getElementById('adminBtn');
+    const ordersBtn = document.getElementById('ordersBtn'); // 放这里
+    const adminPanel = document.getElementById('adminPanel');
+
+    if (!currentUser) {
+        userInfo.innerText = '未登录';
+        loginBtn.style.display = 'inline';
+        registerBtn.style.display = 'inline';
+        logoutBtn.style.display = 'none';
+        adminBtn.style.display = 'none';
+        ordersBtn.style.display = 'none';   // 未登录隐藏订单
+        adminPanel.style.display = 'none';
+    } else {
+        userInfo.innerText = `${currentUser.nickname || currentUser.username} (${currentUser.role})`;
+        loginBtn.style.display = 'none';
+        registerBtn.style.display = 'none';
+        logoutBtn.style.display = 'inline';
+        adminBtn.style.display = currentUser.role === 'ADMIN' ? 'inline' : 'none';
+        ordersBtn.style.display = 'inline'; // 已登录显示订单
+        if (currentUser.role !== 'ADMIN') {
+            adminPanel.style.display = 'none';
+        }
+    }
+}
+
+    // ===== 登录/注册逻辑 =====
+    function showLogin() {
+        document.getElementById('loginModal').style.display = 'flex';
+    }
+
+    function showRegister() {
+        document.getElementById('registerModal').style.display = 'flex';
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).style.display = 'none';
+    }
+
+    async function login() {
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value.trim();
+        if (!username || !password) {
+            alert('请输入用户名和密码');
+            return;
+        }
+
+        try {
+            const res = await fetch(`${USER_API}/login`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            if (data.success) {
+                currentUser = data.user;
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                updateUserUI();
+                closeModal('loginModal');
+                alert('登录成功！');
+            } else {
+                alert(data.message || '登录失败');
+            }
+        } catch (e) {
+            alert('无法连接后端，请确认 IDEA 后端已启动');
+        }
+    }
+
+    async function register() {
+    const username = document.getElementById('regUsername').value.trim();
+    const password = document.getElementById('regPassword').value.trim();
+    const role = document.getElementById('regRole').value; // 新增：获取角色
+
+    if (!username || !password) {
+        alert('用户名和密码不能为空');
+        return;
+    }
+
+    try {
+        const res = await fetch(`${USER_API}/register`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ username, password, role }) // 带上 role
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('注册成功，请登录');
+            closeModal('registerModal');
+            showLogin();
+        } else {
+            alert(data.message || '注册失败');
+        }
+    } catch (e) {
+        alert('无法连接后端，请确认 IDEA 后端已启动');
+    }
+}
+
+    function logout() {
+        currentUser = null;
+        localStorage.removeItem('currentUser');
+        updateUserUI();
+        alert('已退出登录');
+    }
+
+    // ===== 图书功能 =====
+    async function loadBooks(sort = 'time', category = '', keyword = '') {
+        let url = `${BOOK_API}?sort=${sort}`;
+        if (category) url += `&category=${encodeURIComponent(category)}`;
+        if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+
+        try {
+            const res = await fetch(url);
+            const books = await res.json();
+            const list = document.getElementById('bookList');
+
+            if (!Array.isArray(books) || books.length === 0) {
+                list.innerHTML = '<p style="color:#999;">暂无图书数据</p >';
+                return;
+            }
+
+            list.innerHTML = books.map(b => `
+                <div class="book-card" onclick="showDetail(${b.id})">
+                    <h4>${b.title}</h4>
+                    <div class="author">作者: ${b.author || '未知'}</div>
+                    <div class="price">¥${b.price}</div>
+                    <div style="font-size:12px; color:#999;">
+                        ❤️ ${b.likeCount || 0} | 分类: ${b.category || '未分类'}
+                    </div>
+                </div>
+            `).join('');
+        } catch (e) {
+            console.error(e);
+            document.getElementById('bookList').innerHTML =
+                '<p style="color:red;">加载失败：请确认后端和 MySQL 已启动</p >';
+        }
+    }
+
+    async function showDetail(id) {
+        try {
+            const res = await fetch(`${BOOK_API}/${id}`);
+            const b = await res.json();
+            currentBookId = b.id;
+            document.getElementById('detailTitle').innerText = b.title;
+            document.getElementById('detailAuthor').innerText = `作者: ${b.author || '未知'}`;
+            document.getElementById('detailDesc').innerText = b.description || '暂无简介';
+            document.getElementById('detailPrice').innerText = `¥${b.price}`;
+            document.getElementById('likeCount').innerText = b.likeCount || 0;
+            document.getElementById('detailModal').style.display = 'flex';
+        } catch (e) {
+            alert('获取详情失败');
+        }
+    }
+
+    async function likeBook() {
+    if (!currentUser) {
+        alert('请先登录再收藏');
+        closeModal('detailModal');
+        showLogin();
+        return;
+    }
+    await fetch(`${BOOK_API}/${currentBookId}/like?userId=${currentUser.id}`, {
+        method: 'POST'
+    });
+    alert('收藏成功！');
+    closeModal('detailModal');
+    loadBooks();
+}
+
+    async function buyBook() {
+    if (!currentUser) {
+        alert('请先登录再购买');
+        closeModal('detailModal');
+        showLogin();
+        return;
+    }
+    try {
+        const res = await fetch('http://localhost:8080/api/orders', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                userId: currentUser.id,
+                bookId: currentBookId,
+                quantity: 1
+            })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('购买成功！订单已生成。');
+        } else {
+            alert(data.message || '购买失败');
+        }
+        closeModal('detailModal');
+    } catch (e) {
+        alert('下单失败，请确认后端已启动');
+    }
+}
+
+    function searchBooks() {
+        const keyword = document.getElementById('searchInput').value.trim();
+        loadBooks('time', '', keyword);
+    }
+
+    function filterCategory(cat) {
+        loadBooks('time', cat);
+    }
+
+    function sortBooks(sort) {
+        loadBooks(sort);
+    }
+
+    function showAdmin() {
+    if (!currentUser || currentUser.role !== 'ADMIN') {
+        alert('无权限：仅管理员可访问管理后台');
+        return;
+    }
+    const panel = document.getElementById('adminPanel');
+    panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+    if (panel.style.display === 'block') {
+        loadAdminBooks();
+    }
+}
+
+    async function addBook() {
+        if (!currentUser || currentUser.role !== 'ADMIN') {
+            alert('无权限：仅管理员可新增图书');
+            return;
+        }
+
+        const title = document.getElementById('newTitle').value.trim();
+        const author = document.getElementById('newAuthor').value.trim();
+        const price = parseFloat(document.getElementById('newPrice').value);
+        const category = document.getElementById('newCategory').value.trim();
+        const stock = parseInt(document.getElementById('newStock').value || '100');
+
+        if (!title || isNaN(price)) {
+            alert('请填写书名和正确的价格');
+            return;
+        }
+
+        const book = {
+            title,
+            author,
+            price,
+            category: category || '未分类',
+            description: '暂无简介',
+            stock: 100
+        };
+
+        const res = await fetch(BOOK_API, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(book)
+        });
+        const text = await res.text();
+        if (res.ok) {
+            alert('入库成功！');
+            document.getElementById('newTitle').value = '';
+            document.getElementById('newAuthor').value = '';
+            document.getElementById('newPrice').value = '';
+            document.getElementById('newCategory').value = '';
+            loadBooks('time');
+        } else {
+            alert('入库失败：' + text);
+        }
+    }
+
+    async function buyBook() {
+    if (!currentUser) {
+        alert('请先登录再购买');
+        closeModal('detailModal');
+        showLogin();
+        return;
+    }
+    try {
+        const res = await fetch('http://localhost:8080/api/orders', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                userId: currentUser.id,
+                bookId: currentBookId,
+                quantity: 1
+            })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('购买成功！订单已生成。');
+        } else {
+            alert(data.message || '购买失败');
+        }
+        closeModal('detailModal');
+    } catch (e) {
+        alert('下单失败，请确认后端已启动');
+    }
+}
+
+async function showOrders() {
+    // 检查是否登录
+    if (!currentUser) {
+        alert('请先登录');
+        return;
+    }
+
+    try {
+        // 调用后端接口，获取当前用户的订单列表
+        const res = await fetch(`http://localhost:8080/api/orders/user/${currentUser.id}`);
+        const orders = await res.json();
+        const box = document.getElementById('orderList');
+
+        // 判断订单是否为空
+        if (!Array.isArray(orders) || orders.length === 0) {
+            box.innerHTML = '<p style="color:#999;">暂无订单</p >';
+        } else {
+            // 渲染订单列表
+            box.innerHTML = orders.map(o => `
+                <div style="border-bottom:1px solid #eee; padding:8px 0;">
+                    <div><b>${o.bookTitle || '图书ID:' + o.bookId}</b></div>
+                    <div style="font-size:13px; color:#666;">
+                        作者：${o.bookAuthor || '未知'} |
+                        数量：${o.quantity} |
+                        总价：<span style="color:#e4393c;">¥${o.totalPrice}</span>
+                    </div>
+                    <div style="font-size:12px; color:#999;">下单时间：${o.createTime}</div>
+                </div>
+            `).join('');
+        }
+
+        // 显示订单弹窗
+        document.getElementById('ordersModal').style.display = 'flex';
+    } catch (e) {
+        alert('获取订单失败，请确认后端服务已启动');
+    }
+}
+
+async function showProfile() {
+    if (!currentUser) {
+        alert('请先登录');
+        return;
+    }
+
+    // 1. 渲染个人信息
+    const avatar = currentUser.avatar
+        ? `< img src="${currentUser.avatar}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;">`
+        : `<div style="width:56px;height:56px;border-radius:50%;background:#ddd;display:flex;align-items:center;justify-content:center;">头像</div>`;
+
+    document.getElementById('profileInfo').innerHTML = `
+        ${avatar}
+        <div>
+            <div><b>用户名：</b>${currentUser.username}</div>
+            <div><b>角色：</b>${currentUser.role}</div>
+        </div>
+    `;
+
+    try {
+        // 2. 查询订单
+        const orderRes = await fetch(`http://localhost:8080/api/orders/user/${currentUser.id}`);
+        const orders = await orderRes.json();
+        const orderBox = document.getElementById('profileOrders');
+
+        if (!Array.isArray(orders) || orders.length === 0) {
+            orderBox.innerHTML = '<p style="color:#999;">暂无订单</p >';
+        } else {
+            orderBox.innerHTML = orders.map(o => `
+                <div style="border-bottom:1px solid #eee; padding:6px 0;">
+                    <b>${o.bookTitle || '图书ID:' + o.bookId}</b>
+                    <span style="float:right;color:#e4393c;">¥${o.totalPrice}</span>
+                    <div style="font-size:12px;color:#666;">
+                        数量：${o.quantity} | 时间：${o.createTime}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 3. 查询收藏
+        const favRes = await fetch(`${BOOK_API}/favorites/${currentUser.id}`);
+        const favs = await favRes.json();
+        const favBox = document.getElementById('profileFavorites');
+
+        if (!Array.isArray(favs) || favs.length === 0) {
+            favBox.innerHTML = '<p style="color:#999;">暂无收藏</p >';
+        } else {
+            favBox.innerHTML = favs.map(b => `
+                <div style="border-bottom:1px solid #eee; padding:6px 0;">
+                    <b>${b.title}</b>
+                    <span style="float:right;color:#e4393c;">¥${b.price}</span>
+                    <div style="font-size:12px;color:#666;">作者：${b.author || '未知'}</div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('profileModal').style.display = 'flex';
+    } catch (e) {
+        alert('加载个人主页失败，请确认后端已启动');
+    }
+}
+
+// 管理员加载全部图书
+async function loadAdminBooks() {
+    if (!currentUser || currentUser.role !== 'ADMIN') return;
+    const res = await fetch(`${BOOK_API}/admin/all`);
+    const books = await res.json();
+    const box = document.getElementById('adminBookList');
+
+    if (!books.length) {
+        box.innerHTML = '暂无图书';
+        return;
+    }
+
+    box.innerHTML = books.map(b => `
+        <div style="border-bottom:1px solid #eee; padding:8px 0;">
+            <b>${b.title}</b>（ID:${b.id}）
+            <span style="color:${b.status === 1 ? 'green' : 'gray'};">
+                ${b.status === 1 ? '在售' : '已下架'}
+            </span>
+            <div style="font-size:12px;color:#666;">
+                作者：${b.author} | 价格：¥${b.price} | 库存：${b.stock} | 分类：${b.category}
+            </div>
+            <div style="margin-top:5px;">
+                <button onclick="editBook(${b.id})">修改</button>
+                ${b.status === 1
+                    ? `<button onclick="offlineBook(${b.id})">下架</button>`
+                    : `<button onclick="onlineBook(${b.id})">上架</button>`}
+                <button onclick="hardDeleteBook(${b.id})" style="background:#e4393c;color:#fff;">删除</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+// 下架
+async function offlineBook(id) {
+    await fetch(`${BOOK_API}/${id}/offline`, { method: 'PUT' });
+    alert('已下架');
+    loadAdminBooks();
+    loadBooks();
+}
+
+// 上架
+async function onlineBook(id) {
+    await fetch(`${BOOK_API}/${id}/online`, { method: 'PUT' });
+    alert('已重新上架');
+    loadAdminBooks();
+    loadBooks();
+}
+
+// 物理删除
+async function hardDeleteBook(id) {
+    if (!confirm('确定彻底删除这本图书吗？')) return;
+    await fetch(`${BOOK_API}/${id}/hard`, { method: 'DELETE' });
+    alert('已删除');
+    loadAdminBooks();
+    loadBooks();
+}
+
+// 修改图书（简易 prompt 方式）
+async function editBook(id) {
+    const res = await fetch(`${BOOK_API}/${id}`);
+    const b = await res.json();
+
+    const title = prompt('书名', b.title);
+    if (title === null) return;
+    const author = prompt('作者', b.author);
+    const price = prompt('价格', b.price);
+    const category = prompt('分类', b.category);
+    const stock = prompt('库存', b.stock);
+    const description = prompt('简介', b.description || '');
+
+    await fetch(`${BOOK_API}/${id}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            title, author,
+            price: parseFloat(price),
+            category,
+            stock: parseInt(stock),
+            description
+        })
+    });
+    alert('修改成功');
+    loadAdminBooks();
+    loadBooks();
+}
+
+// 管理员加载全部订单
+async function loadAdminOrders() {
+    if (!currentUser || currentUser.role !== 'ADMIN') {
+        alert('无权限');
+        return;
+    }
+    const res = await fetch('http://localhost:8080/api/orders/admin/all');
+    const orders = await res.json();
+    const box = document.getElementById('adminOrderList');
+
+    if (!orders.length) {
+        box.innerHTML = '暂无订单';
+        return;
+    }
+
+    box.innerHTML = orders.map(o => `
+        <div style="border-bottom:1px solid #eee; padding:8px 0;">
+            <b>订单ID:${o.id}</b> | 用户:${o.username || o.userId} | 图书:${o.bookTitle || o.bookId}
+            <div style="font-size:12px;color:#666;">
+                数量:${o.quantity} | 总价:¥${o.totalPrice} | 时间:${o.createTime} | 状态:${o.status || '待发货'}
+            </div>
+            <div style="margin-top:5px;">
+                <button onclick="updateOrderStatus(${o.id}, '已发货')">标记已发货</button>
+                <button onclick="updateOrderStatus(${o.id}, '已完成')">标记已完成</button>
+                <button onclick="deleteOrder(${o.id})" style="background:#e4393c;color:#fff;">删除</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function updateOrderStatus(id, status) {
+    await fetch(`http://localhost:8080/api/orders/${id}/status?status=${encodeURIComponent(status)}`, {
+        method: 'PUT'
+    });
+    alert('状态已更新');
+    loadAdminOrders();
+}
+
+async function deleteOrder(id) {
+    if (!confirm('确定删除该订单？')) return;
+    await fetch(`http://localhost:8080/api/orders/${id}`, { method: 'DELETE' });
+    alert('订单已删除');
+    loadAdminOrders();
+}
+
+    // 初始化
+    updateUserUI();
+    loadBooks();
+</script>
+</body>
+</html>
